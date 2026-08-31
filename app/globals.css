@@ -1,0 +1,214 @@
+@import 'tailwindcss';
+
+/* ---------------------------------------------------------------------------
+   THE CAMERA REPORT
+
+   This surface is committed to one ground, and the commitment is deliberate.
+   A film gate is a dark object: it is a rectangle of light in a dark room. An
+   earlier revision carried a light variant on the theory that the report sheet
+   under room light was the same world seen differently. Rendered, it was not.
+   The gate flattened into a cream field, and canary ink on bone stock measures
+   about 1.3:1, which fails AA outright rather than marginally.
+
+   So the scene decides, as it should: a grading suite with the lights down,
+   and a client reading this on a laptop in the evening. color-scheme below
+   tells the browser the same thing, so scrollbars, form fields and autofill
+   match the page instead of punching white holes in it.
+
+   Components reference roles, never hues. If you are typing a hex value into a
+   component, the token is missing. Add it here.
+--------------------------------------------------------------------------- */
+
+:root {
+  color-scheme: dark;
+
+  /* --- surfaces --- */
+  --ground: #0b0b0c; /* ink black. Never #000: pure black has no depth. */
+  --ground-raised: #141416; /* the plane a sheet sits on */
+
+  /* --- type --- */
+  --ink: #efede6; /* bone. Warm paper against a cool ground. */
+  --ink-muted: #9a968b; /* tinted from the paper, not grey. 6.6:1 on ground. */
+
+  /* --- marks --- */
+  --rule: #2a2a2d; /* hairline ruling */
+  --rule-strong: #46464a;
+  --mark: #e8d34b; /* NCR canary. The circled take. 13:1 on ground. */
+  --mark-ink: #0b0b0c; /* type that sits on a canary field */
+  --confirm: #9dbe6a; /* lab-order green. One job: a confirmed state. */
+  --alert: #e07a5f; /* report correction red. One job: an error. */
+
+  /* --- the frame --- */
+  --gate: #050506; /* inside the film gate, darker than the page */
+
+  /* --- one gutter, not four margins --- */
+  --gutter: clamp(1.25rem, 4vw, 3.5rem);
+  --measure: 68ch; /* body measure, inside the 65-75ch floor */
+  --rail: 7.5rem; /* timecode rail. Fits 00:00:00:00 and the longest scene label. */
+
+  /* --- transport ---
+     Durations are frame counts at 24fps, because the world runs at 24fps.
+     One frame is 41.667ms. Nothing here is a round number by accident. */
+  --f4: 167ms;
+  --f6: 250ms;
+  --f10: 417ms;
+  --f15: 625ms;
+
+  /* Exponential ease-out from an already-visible default. Never ease-in. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  /* The gate: film advancing through it does not overshoot. */
+  --ease-gate: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+@theme inline {
+  --color-ground: var(--ground);
+  --color-ground-raised: var(--ground-raised);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-rule: var(--rule);
+  --color-rule-strong: var(--rule-strong);
+  --color-mark: var(--mark);
+  --color-mark-ink: var(--mark-ink);
+  --color-confirm: var(--confirm);
+  --color-alert: var(--alert);
+  --color-gate: var(--gate);
+
+  --font-display: var(--font-archivo), 'Arial Narrow', system-ui, sans-serif;
+  --font-mono: var(--font-martian), ui-monospace, monospace;
+
+  --ease-out: var(--ease-out);
+  --ease-gate: var(--ease-gate);
+
+  /* A ruled form has no radius. Anywhere. This is the shape lock. */
+  --radius-none: 0px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  /* Lenis owns scrolling. Native smooth scroll would fight it. */
+  scroll-behavior: auto;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-synthesis-weight: none;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Tabular figures everywhere a number is a measurement, which here is
+   everywhere: timecode, years, counts. */
+.tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* The gate mask. A character reveal is film advancing, not a fade: the glyph
+   is already at full opacity and travels through a slot. Transform only --
+   an element at opacity 0 is not counted as painted, and the name is the LCP. */
+.gate-slot {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  /* Descenders need the room, or the mask crops them. */
+  padding-bottom: 0.12em;
+  margin-bottom: -0.12em;
+}
+
+.gate-slot > span {
+  display: inline-block;
+  will-change: transform;
+}
+
+/* The follower.
+   Written as real CSS rather than utilities on purpose. Every state changes
+   the same properties the base state sets, and utility variants competing for
+   one property are decided by source order in the generated sheet, not by the
+   order they appear in the class attribute. Driving width and height through
+   custom properties keeps the centring maths automatic and leaves nothing for
+   the cascade to get wrong. */
+.cursor-ring {
+  --ring-w: 22px;
+  --ring-h: 22px;
+
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  width: var(--ring-w);
+  height: var(--ring-h);
+  margin-top: calc(var(--ring-h) / -2);
+  margin-left: calc(var(--ring-w) / -2);
+  border: 1px solid #fff;
+  border-radius: 999px;
+  pointer-events: none;
+  /* Inverts whatever is under it, so it stays visible on the graphite ground
+     and on a canary field without owning a colour. */
+  mix-blend-mode: difference;
+  transition:
+    width var(--f6) var(--ease-out),
+    height var(--f6) var(--ease-out),
+    margin var(--f6) var(--ease-out),
+    border-radius var(--f6) var(--ease-out),
+    background-color var(--f6) var(--ease-out),
+    opacity var(--f6) var(--ease-out);
+}
+
+.cursor-ring[data-state='interactive'] {
+  --ring-w: 44px;
+  --ring-h: 44px;
+}
+
+/* Over a text field the ring becomes the caret it is standing in for. */
+.cursor-ring[data-state='text'] {
+  --ring-w: 2px;
+  --ring-h: 28px;
+
+  border-radius: 0;
+  background-color: #fff;
+}
+
+/* The native pointer is hidden only while the custom one is actually mounted.
+   That class is added by Cursor.tsx after it has confirmed a fine pointer and
+   no reduced-motion preference, so a touch device or a reduced-motion visitor
+   never loses their cursor. Hiding it unconditionally, as most drop-in cursor
+   components do, is the bug this guards against. */
+.has-custom-cursor,
+.has-custom-cursor * {
+  cursor: none;
+}
+
+/* Focus is a bracket, the mark a camera assistant makes. Not a browser ring. */
+:focus-visible {
+  outline: 2px solid var(--mark);
+  outline-offset: 3px;
+}
+
+::selection {
+  background: var(--mark);
+  color: var(--mark-ink);
+}
+
+/* The kill switch. Not a degradation: with motion off this is a complete,
+   legible, fully navigable site. Every pin, scrub and transport stops. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
